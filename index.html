@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vocab Cards</title>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#fff;--ink:#1b1f3b;--muted:#5d6382;--line:#e2e5ef;--soft:#f3f5fa;--accent:#ff5a36;--blue:#2f5bff}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Nunito,system-ui,"Segoe UI","Malgun Gothic",sans-serif}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:12px;padding:10px 16px;min-height:44px;background:var(--soft);font-weight:800}
+button:hover{filter:brightness(.95)}
+button.primary{background:var(--accent);color:#fff}
+button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.hidden{display:none!important}
+.muted{color:var(--muted)}
+code{background:var(--soft);padding:1px 6px;border-radius:6px;font-size:.88em}
+header{display:flex;align-items:center;gap:12px;padding:12px 20px;background:var(--ink);color:#fff}
+header h1{margin:0;font-size:22px;font-weight:900}
+header h1 span{color:var(--accent)}
+main{max-width:1240px;margin:0 auto;padding:20px 16px 60px}
+h2{font-size:28px;line-height:1.15;margin:8px 0 6px;font-weight:900}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.sp{flex:1}
+textarea,input[type=text]{width:100%;border:2px solid var(--line);border-radius:14px;padding:12px 14px;font-size:16px;background:#fff}
+textarea{min-height:280px;resize:vertical;font-family:Consolas,ui-monospace,monospace;font-size:15px;line-height:1.6}
+.setup-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:24px;margin-top:14px}
+@media(max-width:860px){.setup-grid{grid-template-columns:minmax(0,1fr)}}
+.saved h3{margin:0 0 8px;font-size:18px}
+.saved ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.saved li{display:flex;gap:6px;align-items:center;border:2px solid var(--line);border-radius:14px;padding:6px 6px 6px 14px}
+.saved li .open{flex:1;text-align:left;background:none;padding:6px 0;font-weight:700}
+.saved li .open b{display:block;line-height:1.2}
+.saved li small{color:var(--muted);font-weight:600}
+.saved .empty{color:var(--muted);font-size:15px}
+.backup{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
+.btnlike{display:inline-flex;align-items:center;min-height:44px;padding:10px 16px;border-radius:12px;background:var(--soft);font-weight:800;cursor:pointer}
+.backup small{flex-basis:100%;font-size:14px}
+.note{background:#fff6e5;border:2px solid #ffd98a;border-radius:14px;padding:10px 14px;margin:12px 0 18px;font-size:15px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+.card{border:3px solid var(--line);border-radius:18px;padding:10px;display:flex;flex-direction:column;gap:8px;background:#fff}
+.card.sel{border-color:var(--blue);box-shadow:0 0 0 4px rgba(47,91,255,.15)}
+.pic{position:relative;aspect-ratio:4/3;background:var(--soft);border-radius:12px;overflow:hidden;display:grid;place-items:center}
+.pic img{width:100%;height:100%;object-fit:contain;background:#fff}
+.pic .msg{position:absolute;left:8px;right:8px;bottom:8px;background:rgba(27,31,59,.85);color:#fff;font-size:13px;border-radius:8px;padding:4px 8px;text-align:center}
+.pnav{display:flex;align-items:center;gap:6px}
+.pnav button{padding:4px 14px;min-height:38px;font-size:20px;line-height:1}
+.pnav .count{flex:1;text-align:center;color:var(--muted);font-size:14px}
+.card h3{margin:0;font-size:24px;line-height:1.15;font-weight:900}
+.card p{margin:0;font-size:15px;color:var(--muted)}
+.tools{display:flex;gap:6px;flex-wrap:wrap}
+.tools input{flex:1 1 110px;padding:7px 10px;border-radius:10px;font-size:15px}
+.tools button,.tools label{padding:6px 10px;min-height:38px;font-size:14px}
+.tools label{display:inline-flex;align-items:center;border-radius:12px;background:var(--soft);font-weight:800;cursor:pointer}
+.tools label input{display:none}
+.credit{font-size:11px;color:var(--muted);overflow-wrap:anywhere;min-height:16px}
+.credit a{color:inherit}
+#present{position:fixed;inset:0;background:#fff;display:flex;flex-direction:column;z-index:10}
+.stage{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:4vw;align-items:center;padding:4vh 5vw 2vh}
+@media(max-aspect-ratio:1/1){.stage{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}}
+.ppic{height:100%;min-height:0;display:grid;place-items:center}
+.ppic img{width:100%;height:100%;max-height:72vh;object-fit:contain}
+.ppic .none{color:var(--muted);font-size:24px}
+.ptext h1{margin:0 0 2vh;font-size:clamp(48px,7.5vw,120px);line-height:1.02;font-weight:900;overflow-wrap:anywhere}
+.ptext p{margin:0;font-size:clamp(22px,2.7vw,44px);line-height:1.35;font-weight:700;color:#363b5e}
+.veil{visibility:hidden}
+.pbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 16px;border-top:1px solid var(--line);background:#fafbfe}
+.pbar .count{font-weight:900;font-size:18px;min-width:70px;text-align:center}
+.pcredit{font-size:12px;color:var(--muted);margin-left:auto;max-width:42ch;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 18px;border-radius:14px;font-weight:700;z-index:20;max-width:90vw;text-align:center}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header><h1>Vocab <span>Cards</span></h1></header>
+<div id="previewWarn" class="hidden" style="background:#ff5a36;color:#fff;padding:12px 20px;font-weight:800">This page is open inside a preview, which blocks the picture search. Download the file, then double-click it so it opens in Chrome.</div>
+<main>
+<section id="setup">
+  <h2>Paste your word list</h2>
+  <p class="muted">One word per line as <code>word|definition</code>. Add a third part to steer the picture search, like <code>ultimate|Ultimate means the best or greatest of its kind.|trophy</code>. Gamma-style lists (<code># word</code>, the definition, then <code>---</code>) work too.</p>
+  <div class="setup-grid">
+    <div>
+      <input type="text" id="deckName" placeholder="Lesson name (optional), e.g. Sapling 2 B1 - Lesson 7">
+      <div style="height:10px"></div>
+      <textarea id="list" spellcheck="false" placeholder="pottery|Pottery is the art of making bowls, cups, and vases out of clay.&#10;ultimate|Ultimate means the best or greatest of its kind.|trophy"></textarea>
+      <div class="row" style="margin-top:12px"><button class="primary" id="makeBtn">Make cards</button><button id="sampleBtn">Fill in a sample</button><span class="sp"></span><button id="newBtn" class="hidden">Start a new list</button></div>
+    </div>
+    <div class="saved"><h3>Saved lessons</h3><ul id="savedList"></ul>
+      <div class="backup"><button id="exportBtn">Save backup file</button><label class="btnlike">Load backup file<input type="file" id="importFile" accept=".json,application/json" hidden></label><small id="backupInfo" class="muted"></small></div>
+    </div>
+  </div>
+</section>
+<section id="grid" class="hidden">
+  <div class="row"><button id="toSetup">&larr; Lists</button><h2 id="gridTitle" style="margin:0 8px"></h2><span class="sp"></span><button class="primary" id="presentBtn">&#9654; Present</button></div>
+  <div class="note"><b>Check every picture before class.</b> Pictures come from Wikimedia Commons, which has no safe-search. Use &lsaquo; &rsaquo; to see other pictures, change the search words, or click a card and press <b>Ctrl+V</b> to paste a picture you copied (for example from Google Images).</div>
+  <div id="cards" class="cards"></div>
+</section>
+</main>
+<section id="present" class="hidden">
+  <div class="stage"><div class="ppic" id="pPic"></div><div class="ptext"><h1 id="pWord"></h1><p id="pDef"></p></div></div>
+  <div class="pbar">
+    <button id="pExit">&#10005; Exit</button><button id="pPrev">&larr; Back</button><span class="count" id="pCount"></span><button id="pNext" class="primary">Next &rarr;</button>
+    <button id="pDefBtn">Hide definition (D)</button><button id="pWordBtn">Hide word (W)</button><button id="pPicBtn">Other picture (N)</button><button id="pFull">Fullscreen (F)</button>
+    <span class="pcredit" id="pCredit"></span>
+  </div>
+</section>
+<div id="toast" class="hidden"></div>
+<script>
+{
+const KEY = 'vocabCards.v1';
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const parser = new DOMParser();
+const strip = h => h ? (parser.parseFromString(String(h), 'text/html').body.textContent || '').replace(/\s+/g, ' ').trim() : '';
+
+let store = {decks: []};
+try { store = JSON.parse(localStorage.getItem(KEY)) || store; } catch (e) {}
+if (!Array.isArray(store.decks)) store.decks = [];
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(store)); return true; }
+  catch (e) { toast('Could not save: browser storage is full. Delete an old lesson.'); return false; }
+}
+
+// a page shown inside another app's preview (an iframe) can't reach outside sites
+let inPreview = false;
+try { inPreview = window.top !== window.self; } catch (e) { inPreview = true; }
+if (!/^(file|https?):$/.test(location.protocol)) inPreview = true;
+if (inPreview) $('previewWarn').classList.remove('hidden');
+
+let deck = null, cand = [], sel = -1, editId = null;
+let presenting = false, pi = 0, hideDef = false, hideWord = false;
+
+let toastTimer = null;
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.classList.remove('hidden');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), 3500);
+}
+
+// ---------- parsing ----------
+function parse(text) {
+  const t = text.replace(/\r/g, '').trim();
+  if (!t) return [];
+  if (/^#\s/m.test(t)) {
+    return t.split(/\n\s*-{3,}\s*(?:\n|$)/).map(block => {
+      const lines = block.trim().split('\n').map(s => s.trim()).filter(Boolean);
+      if (!lines.length) return null;
+      const word = lines[0].replace(/^#+\s*/, '');
+      let q = '';
+      const defLines = lines.slice(1).filter(l => {
+        const m = l.match(/^(picture|image|search)\s*:\s*(.+)$/i);
+        if (m) { q = m[2].trim(); return false; }
+        return true;
+      });
+      return {word, def: defLines.join(' '), q};
+    }).filter(c => c && c.word);
+  }
+  return t.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+    let parts;
+    if (l.includes('|')) parts = l.split('|');
+    else if (l.includes('\t')) parts = l.split('\t');
+    else {
+      const m = l.match(/^(.+?)\s+[-\u2013\u2014]\s+(.+)$/) || l.match(/^([^:]+):\s*(.+)$/);
+      parts = m ? [m[1], m[2]] : [l, ''];
+    }
+    return {word: parts[0].trim(), def: (parts[1] || '').trim(), q: (parts[2] || '').trim()};
+  }).filter(c => c.word);
+}
+function toText(d) {
+  return d.cards.map(c => c.word + '|' + c.def + (c.q ? '|' + c.q : '')).join('\n');
+}
+
+// ---------- picture search (Wikimedia Commons) ----------
+const BAD = /\b(nude|nudes|naked|nudity|erotic|erotica|sex|sexual|porn|topless|breasts?|genitals?|penis|vagina|corpse|cadaver|gore|autopsy)\b/i;
+const NEG = ' -nude -naked -nudity -erotic -topless -map -diagram -chart -graph -logo';
+// backup route when fetch is blocked: load the answer as a script (JSONP)
+function jsonp(url) {
+  return new Promise((res, rej) => {
+    const cb = 'vcCb' + Date.now() + Math.floor(Math.random() * 1e6);
+    const s = document.createElement('script');
+    const done = () => { clearTimeout(timer); delete window[cb]; s.remove(); };
+    const timer = setTimeout(() => { done(); rej(new Error('timeout')); }, 12000);
+    window[cb] = data => { done(); res(data); };
+    s.onerror = () => { done(); rej(new Error('blocked')); };
+    s.src = url + '&callback=' + cb;
+    document.head.appendChild(s);
+  });
+}
+async function wiki(q, photosOnly) {
+  const p = new URLSearchParams({
+    action: 'query', format: 'json', generator: 'search', gsrnamespace: '6', gsrlimit: '30',
+    gsrsearch: q + (photosOnly ? ' filetype:bitmap' : '') + NEG,
+    prop: 'imageinfo', iiprop: 'url|mime|extmetadata', iiurlwidth: '1000',
+    iiextmetadatafilter: 'Artist|LicenseShortName|ImageDescription'
+  });
+  const base = 'https://commons.wikimedia.org/w/api.php?' + p;
+  let j;
+  try {
+    const r = await fetch(base + '&origin=*');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    j = await r.json();
+  } catch (e) {
+    j = await jsonp(base);
+  }
+  const pages = Object.values((j.query && j.query.pages) || {}).sort((a, b) => a.index - b.index);
+  const out = [];
+  for (const pg of pages) {
+    const ii = pg.imageinfo && pg.imageinfo[0];
+    if (!ii || !/^image\/(jpeg|png|gif|webp|svg\+xml)$/.test(ii.mime)) continue;
+    const m = ii.extmetadata || {};
+    const desc = strip(m.ImageDescription && m.ImageDescription.value);
+    if (BAD.test(pg.title + ' ' + desc)) continue;
+    const artist = strip(m.Artist && m.Artist.value).slice(0, 60);
+    const lic = (m.LicenseShortName && m.LicenseShortName.value) || '';
+    out.push({src: ii.thumburl || ii.url, page: ii.descriptionurl || '', credit: (artist || 'Unknown') + (lic ? ' \u00b7 ' + lic : '') + ' \u00b7 Wikimedia Commons'});
+  }
+  return out;
+}
+async function findPics(q) {
+  const r = await wiki(q, true);
+  if (r.length < 3) {
+    const seen = new Set(r.map(x => x.src));
+    for (const x of await wiki(q, false)) if (!seen.has(x.src)) r.push(x);
+  }
+  return r;
+}
+let running = 0; const queue = [];
+function enqueue(fn) { return new Promise((res, rej) => { queue.push({fn, res, rej}); pump(); }); }
+function pump() {
+  while (running < 3 && queue.length) {
+    const t = queue.shift(); running++;
+    t.fn().then(t.res, t.rej).finally(() => { running--; pump(); });
+  }
+}
+function loadCands(i, replace) {
+  const c = deck.cards[i];
+  const q = (c.q || c.word).trim();
+  const st = cand[i] || (cand[i] = {list: [], idx: 0, q: '', err: '', loading: null});
+  if (st.loading) return st.loading;
+  if (!replace && st.q === q && st.list.length) return Promise.resolve();
+  const d = deck;
+  st.err = '';
+  st.loading = enqueue(() => findPics(q)).then(list => {
+    st.list = list; st.q = q;
+    const k = c.pic && !c.pic.custom ? list.findIndex(x => x.src === c.pic.src) : -1;
+    st.idx = k >= 0 ? k : 0;
+    if ((replace || !c.pic) && list.length) { c.pic = list[0]; st.idx = 0; saveDeck(); }
+  }).catch(() => {
+    st.err = !navigator.onLine ? 'You seem to be offline. Connect to the internet, then press Search.'
+      : inPreview ? 'Pictures are blocked in this preview. Open the downloaded file in Chrome.'
+      : 'Could not reach Wikimedia. This network may block it. Try another Wi-Fi, then press Search.';
+  }).finally(() => {
+    st.loading = null;
+    if (deck === d) { renderCard(i); if (presenting && pi === i) renderPresent(); }
+  });
+  renderCard(i);
+  return st.loading;
+}
+async function step(i, d) {
+  const c = deck.cards[i];
+  if (!cand[i] || !cand[i].list.length) await loadCands(i);
+  const st = cand[i];
+  if (!st || !st.list.length) { toast('No pictures found. Try other search words.'); return; }
+  if (!c.pic || c.pic.custom || !st.list[st.idx] || st.list[st.idx].src !== c.pic.src) st.idx = d > 0 ? 0 : st.list.length - 1;
+  else st.idx = (st.idx + d + st.list.length) % st.list.length;
+  c.pic = st.list[st.idx];
+  saveDeck(); renderCard(i);
+  if (presenting && pi === i) renderPresent();
+}
+function setPic(i, pic) {
+  deck.cards[i].pic = pic;
+  saveDeck(); renderCard(i);
+  if (presenting && pi === i) renderPresent();
+  toast('Picture added to "' + deck.cards[i].word + '".');
+}
+function shrink(file) {
+  return new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const s = Math.min(1, 1000 / Math.max(img.width, img.height));
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(img.width * s); cv.height = Math.round(img.height * s);
+      const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height);
+      x.drawImage(img, 0, 0, cv.width, cv.height);
+      URL.revokeObjectURL(url); res(cv.toDataURL('image/jpeg', 0.85));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('bad image')); };
+    img.src = url;
+  });
+}
+async function useFile(i, f) {
+  if (!f || !/^image\//.test(f.type)) { toast('That is not a picture file.'); return; }
+  try { setPic(i, {src: await shrink(f), custom: true, credit: 'Your picture'}); }
+  catch (e) { toast('Could not read that picture.'); }
+}
+
+// ---------- decks ----------
+function findPrev(c) {
+  const w = c.word.toLowerCase(), q = (c.q || '').toLowerCase();
+  for (const d of store.decks) for (const x of d.cards)
+    if (x.pic && x.word.toLowerCase() === w && (x.q || '').toLowerCase() === q) return x.pic;
+  return null;
+}
+function saveDeck() {
+  if (!deck) return;
+  deck.updated = Date.now();
+  if (!store.decks.includes(deck)) store.decks.unshift(deck);
+  save();
+}
+// ---------- backup file (to keep lessons safe or move them to another computer) ----------
+function renderBackupInfo() {
+  $('backupInfo').textContent = store.lastBackup
+    ? 'Last backup: ' + new Date(store.lastBackup).toLocaleDateString()
+    : 'No backup yet. Save one now and then, and keep it somewhere safe (Google Drive, USB, or send it to yourself).';
+}
+function today() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+$('exportBtn').onclick = () => {
+  if (!store.decks.length) { toast('No lessons to back up yet.'); return; }
+  const data = JSON.stringify({app: 'vocab-cards', version: 1, exported: Date.now(), decks: store.decks});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([data], {type: 'application/json'}));
+  a.download = 'Vocab Cards backup ' + today() + '.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  store.lastBackup = Date.now(); save(); renderBackupInfo();
+  toast('Backup saved to your Downloads folder.');
+};
+$('importFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try {
+    const j = JSON.parse(await f.text());
+    if (!j || j.app !== 'vocab-cards' || !Array.isArray(j.decks)) throw new Error('not a backup');
+    let added = 0, updated = 0;
+    for (const d of j.decks) {
+      if (!d || typeof d.id !== 'string' || typeof d.name !== 'string' || !Array.isArray(d.cards)) continue;
+      d.cards = d.cards.filter(c => c && typeof c.word === 'string').map(c => ({
+        word: c.word, def: String(c.def || ''), q: String(c.q || ''),
+        pic: c.pic && typeof c.pic.src === 'string' ? {src: c.pic.src, page: String(c.pic.page || ''), credit: String(c.pic.credit || ''), custom: !!c.pic.custom} : null
+      }));
+      const k = store.decks.findIndex(x => x.id === d.id);
+      if (k >= 0) { store.decks[k] = d; updated++; } else { store.decks.push(d); added++; }
+    }
+    store.decks.sort((a, b) => (b.updated || 0) - (a.updated || 0));
+    if (save()) toast('Backup loaded: ' + added + ' new lesson' + (added === 1 ? '' : 's') + ', ' + updated + ' updated.');
+    renderSaved();
+  } catch (err) { toast('That file is not a Vocab Cards backup.'); }
+};
+function renderSaved() {
+  renderBackupInfo();
+  const ul = $('savedList');
+  if (!store.decks.length) { ul.innerHTML = '<li class="empty" style="border:0;padding:0">Lessons you make are kept here, in this browser.</li>'; return; }
+  ul.innerHTML = store.decks.map(d =>
+    '<li><button class="open" data-id="' + esc(d.id) + '"><b>' + esc(d.name) + '</b><small>' + d.cards.length + ' words \u00b7 ' + esc(new Date(d.updated || Date.now()).toLocaleDateString()) + '</small></button>' +
+    '<button class="del" data-id="' + esc(d.id) + '" aria-label="Delete ' + esc(d.name) + '">Delete</button></li>').join('');
+}
+function showSetup(fromDeck) {
+  $('grid').classList.add('hidden'); $('setup').classList.remove('hidden');
+  if (fromDeck) { editId = fromDeck.id; $('deckName').value = fromDeck.name; $('list').value = toText(fromDeck); $('makeBtn').textContent = 'Update cards'; $('newBtn').classList.remove('hidden'); }
+  else { editId = null; $('makeBtn').textContent = 'Make cards'; $('newBtn').classList.add('hidden'); }
+  renderSaved();
+}
+function openDeck(d) {
+  deck = d; cand = []; sel = -1;
+  $('setup').classList.add('hidden'); $('grid').classList.remove('hidden');
+  $('gridTitle').textContent = d.name;
+  renderCards();
+  d.cards.forEach((c, i) => { if (!c.pic) loadCands(i); });
+}
+$('makeBtn').onclick = () => {
+  const cards = parse($('list').value);
+  if (!cards.length) { toast('Paste at least one word first.'); return; }
+  const name = $('deckName').value.trim() || ('Lesson ' + new Date().toLocaleDateString());
+  const old = editId && store.decks.find(d => d.id === editId);
+  for (const c of cards) {
+    const same = old && old.cards.find(x => x.word.toLowerCase() === c.word.toLowerCase() && (x.q || '') === c.q);
+    c.pic = (same && same.pic) || findPrev(c) || null;
+  }
+  let d;
+  if (old) { old.name = name; old.cards = cards; old.updated = Date.now(); d = old; }
+  else { d = {id: 'd' + Date.now(), name, cards, updated: Date.now()}; store.decks.unshift(d); }
+  save(); openDeck(d);
+};
+$('newBtn').onclick = () => { $('deckName').value = ''; $('list').value = ''; showSetup(null); $('list').focus(); };
+$('sampleBtn').onclick = () => {
+  $('deckName').value = 'Sample';
+  $('list').value = [
+    "pottery|Pottery is the art of making bowls, cups, and vases out of clay.|pottery",
+    "ultimate|Ultimate means the best or greatest of its kind.|trophy",
+    "potter's wheel|A potter's wheel is a round, spinning table used to shape clay into pots.",
+    "ceramics|Ceramics are things like cups and plates made from clay and baked until hard.|ceramic cups plates"
+  ].join('\n');
+};
+$('savedList').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const d = store.decks.find(x => x.id === b.dataset.id); if (!d) return;
+  if (b.classList.contains('del')) {
+    if (confirm('Delete "' + d.name + '"?')) { store.decks = store.decks.filter(x => x !== d); save(); if (editId === d.id) showSetup(null); else renderSaved(); }
+  } else openDeck(d);
+};
+$('toSetup').onclick = () => showSetup(deck);
+
+// ---------- grid ----------
+function cardHTML(c, i) {
+  const st = cand[i] || {};
+  const pic = c.pic;
+  let msg = '';
+  if (st.loading) msg = 'Searching\u2026';
+  else if (st.err) msg = st.err;
+  else if (!pic) msg = 'No picture yet. Try other search words, or paste one.';
+  const count = pic && pic.custom ? 'your picture' : (st.list && st.list.length ? (st.idx + 1) + ' / ' + st.list.length : '');
+  const credit = pic && pic.credit ? (/^https:\/\//.test(pic.page || '') ? '<a href="' + esc(pic.page) + '" target="_blank" rel="noopener">' + esc(pic.credit) + '</a>' : esc(pic.credit)) : '';
+  return '<article class="card' + (i === sel ? ' sel' : '') + '" data-i="' + i + '">' +
+    '<div class="pic">' + (pic ? '<img alt="" src="' + esc(pic.src) + '">' : '') + (msg ? '<span class="msg">' + esc(msg) + '</span>' : '') + '</div>' +
+    '<div class="pnav"><button data-a="prev" aria-label="Previous picture">&lsaquo;</button><span class="count">' + esc(count) + '</span><button data-a="next" aria-label="Next picture">&rsaquo;</button></div>' +
+    '<h3>' + esc(c.word) + '</h3><p>' + esc(c.def) + '</p>' +
+    '<div class="tools"><input class="q" type="text" value="' + esc(c.q || c.word) + '" aria-label="Picture search words"><button data-a="search">Search</button><button data-a="google">Google</button><label>Upload<input type="file" accept="image/*" data-a="file"></label></div>' +
+    '<div class="credit">' + credit + '</div></article>';
+}
+function renderCards() { $('cards').innerHTML = deck.cards.map(cardHTML).join(''); }
+function renderCard(i) {
+  const el = document.querySelector('.card[data-i="' + i + '"]');
+  if (!el || !deck) return;
+  const t = document.createElement('template');
+  t.innerHTML = cardHTML(deck.cards[i], i);
+  const n = t.content.firstElementChild;
+  for (const s of ['.pic', '.pnav .count', '.credit']) el.querySelector(s).replaceWith(n.querySelector(s));
+}
+function select(i) {
+  sel = i;
+  document.querySelectorAll('.card').forEach(el => el.classList.toggle('sel', +el.dataset.i === i));
+}
+function doSearch(i) {
+  const el = document.querySelector('.card[data-i="' + i + '"] .q');
+  const v = el.value.trim();
+  const c = deck.cards[i];
+  c.q = v && v.toLowerCase() !== c.word.toLowerCase() ? v : '';
+  saveDeck(); loadCands(i, true);
+}
+$('cards').addEventListener('click', e => {
+  const card = e.target.closest('.card'); if (!card) return;
+  const i = +card.dataset.i; select(i);
+  const b = e.target.closest('button'); if (!b) return;
+  const a = b.dataset.a;
+  if (a === 'prev') step(i, -1);
+  else if (a === 'next') step(i, 1);
+  else if (a === 'search') doSearch(i);
+  else if (a === 'google') {
+    window.open('https://www.google.com/search?udm=2&q=' + encodeURIComponent(deck.cards[i].word), '_blank', 'noopener');
+    toast('In Google, right-click a picture \u2192 Copy image. Come back here and press Ctrl+V.');
+  }
+});
+$('cards').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.classList.contains('q')) { const i = +e.target.closest('.card').dataset.i; select(i); doSearch(i); }
+});
+$('cards').addEventListener('change', e => {
+  if (e.target.dataset.a === 'file') { const i = +e.target.closest('.card').dataset.i; useFile(i, e.target.files[0]); e.target.value = ''; }
+});
+$('cards').addEventListener('dragover', e => { if (e.target.closest('.card')) e.preventDefault(); });
+$('cards').addEventListener('drop', e => {
+  const card = e.target.closest('.card'); if (!card) return;
+  e.preventDefault();
+  const i = +card.dataset.i; select(i);
+  const f = e.dataTransfer.files && e.dataTransfer.files[0];
+  if (f) { useFile(i, f); return; }
+  const url = (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain') || '').trim().split('\n')[0];
+  if (/^https?:\/\/\S+$/i.test(url)) setPic(i, {src: url, custom: true, credit: 'Your picture'});
+});
+document.addEventListener('paste', async e => {
+  if (!deck || $('grid').classList.contains('hidden') && !presenting) return;
+  const tag = (e.target.tagName || '').toLowerCase();
+  if (tag === 'textarea' || tag === 'input') return;
+  const i = presenting ? pi : sel;
+  if (i < 0) { toast('Click a card first, then press Ctrl+V.'); return; }
+  const items = Array.from((e.clipboardData && e.clipboardData.items) || []);
+  const it = items.find(x => x.kind === 'file' && /^image\//.test(x.type));
+  if (it) { e.preventDefault(); await useFile(i, it.getAsFile()); return; }
+  const txt = (e.clipboardData.getData('text/plain') || '').trim();
+  if (/^https?:\/\/\S+$/i.test(txt)) { e.preventDefault(); setPic(i, {src: txt, custom: true, credit: 'Your picture'}); return; }
+  toast('No picture on the clipboard. In Google, right-click a picture \u2192 Copy image.');
+});
+
+// ---------- present ----------
+function renderPresent() {
+  const c = deck.cards[pi], pic = c.pic, st = cand[pi];
+  $('pPic').innerHTML = pic ? '<img alt="" src="' + esc(pic.src) + '">' : '<div class="none">' + (st && st.loading ? 'Finding a picture\u2026' : 'No picture') + '</div>';
+  $('pWord').textContent = c.word;
+  $('pDef').textContent = c.def;
+  $('pWord').classList.toggle('veil', hideWord);
+  $('pDef').classList.toggle('veil', hideDef);
+  $('pCount').textContent = (pi + 1) + ' / ' + deck.cards.length;
+  $('pPrev').disabled = pi === 0;
+  $('pNext').textContent = pi === deck.cards.length - 1 ? 'Finish' : 'Next \u2192';
+  $('pDefBtn').textContent = (hideDef ? 'Show' : 'Hide') + ' definition (D)';
+  $('pWordBtn').textContent = (hideWord ? 'Show' : 'Hide') + ' word (W)';
+  $('pCredit').textContent = pic && !pic.custom && pic.credit ? 'Photo: ' + pic.credit : '';
+}
+function startPresent() {
+  if (!deck || !deck.cards.length) return;
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  presenting = true; pi = sel >= 0 ? sel : 0;
+  document.body.style.overflow = 'hidden';
+  $('present').classList.remove('hidden'); renderPresent();
+}
+// keep keyboard focus off the buttons so Space/arrows only move the cards once
+$('present').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setTimeout(() => b.blur(), 0); });
+function exitPresent() {
+  presenting = false; $('present').classList.add('hidden'); document.body.style.overflow = '';
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  select(pi); renderCards();
+}
+function go(d) {
+  const n = pi + d;
+  if (n < 0) return;
+  if (n >= deck.cards.length) { exitPresent(); return; }
+  pi = n; renderPresent();
+}
+function toggleFull() {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  else document.documentElement.requestFullscreen().catch(() => toast('Fullscreen is not available here.'));
+}
+$('presentBtn').onclick = startPresent;
+$('pExit').onclick = exitPresent;
+$('pPrev').onclick = () => go(-1);
+$('pNext').onclick = () => go(1);
+$('pDefBtn').onclick = () => { hideDef = !hideDef; renderPresent(); };
+$('pWordBtn').onclick = () => { hideWord = !hideWord; renderPresent(); };
+$('pPicBtn').onclick = () => step(pi, 1);
+$('pFull').onclick = toggleFull;
+document.addEventListener('keydown', e => {
+  if (!presenting || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key;
+  if (k === 'ArrowRight' || k === ' ' || k === 'PageDown') { e.preventDefault(); go(1); }
+  else if (k === 'ArrowLeft' || k === 'PageUp') { e.preventDefault(); go(-1); }
+  else if (k === 'd' || k === 'D') { hideDef = !hideDef; renderPresent(); }
+  else if (k === 'w' || k === 'W') { hideWord = !hideWord; renderPresent(); }
+  else if (k === 'n' || k === 'N') step(pi, 1);
+  else if (k === 'f' || k === 'F') toggleFull();
+  else if (k === 'Escape' && !document.fullscreenElement) exitPresent();
+});
+
+showSetup(null);
+}
+</script>
+</body>
+</html>
