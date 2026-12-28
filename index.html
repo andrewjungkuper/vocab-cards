@@ -39,6 +39,13 @@ textarea{min-height:280px;resize:vertical;font-family:Consolas,ui-monospace,mono
 .backup{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
 .btnlike{display:inline-flex;align-items:center;min-height:44px;padding:10px 16px;border-radius:12px;background:var(--soft);font-weight:800;cursor:pointer}
 .backup small{flex-basis:100%;font-size:14px}
+header .who{font-size:14px;opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:40vw}
+header button{min-height:38px;padding:6px 14px;background:rgba(255,255,255,.14);color:#fff}
+.authbox{display:grid;gap:12px;max-width:460px;margin:16px 0}
+.authbox input[type=email],.authbox input[type=password]{width:100%;border:2px solid var(--line);border-radius:14px;padding:12px 14px;font-size:16px;background:#fff}
+.keep{display:flex;gap:8px;align-items:center;font-size:15px;color:var(--muted)}
+.keep input{width:20px;height:20px}
+.authmsg{min-height:24px;margin:0;font-weight:700;color:#c2410c}
 .note{background:#fff6e5;border:2px solid #ffd98a;border-radius:14px;padding:10px 14px;margin:12px 0 18px;font-size:15px}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
 .card{border:3px solid var(--line);border-radius:18px;padding:10px;display:flex;flex-direction:column;gap:8px;background:#fff}
@@ -75,10 +82,23 @@ textarea{min-height:280px;resize:vertical;font-family:Consolas,ui-monospace,mono
 </style>
 </head>
 <body>
-<header><h1>Vocab <span>Cards</span></h1></header>
+<header><h1>Vocab <span>Cards</span></h1><span class="sp"></span><span id="who" class="who hidden"></span><button id="signOutBtn" class="hidden">Sign out</button></header>
 <div id="previewWarn" class="hidden" style="background:#ff5a36;color:#fff;padding:12px 20px;font-weight:800">This page is open inside a preview, which blocks the picture search. Download the file, then double-click it so it opens in Chrome.</div>
 <main>
-<section id="setup">
+<section id="auth" class="hidden">
+  <h2>Sign in to your lessons</h2>
+  <p class="muted">Your lessons are saved to your account, so they show up on any computer.</p>
+  <form id="authForm" class="authbox" autocomplete="on">
+    <input type="email" id="authEmail" placeholder="Email" autocomplete="username" required>
+    <input type="password" id="authPass" placeholder="Password (at least 6 characters)" autocomplete="current-password" required>
+    <label class="keep"><input type="checkbox" id="keepSigned"> Keep me signed in on this computer (only on your own computer)</label>
+    <div class="row"><button class="primary" id="signInBtn" type="submit">Sign in</button><button type="button" id="signUpBtn">Create account</button><button type="button" id="resetBtn">Forgot password?</button></div>
+    <p id="authMsg" class="authmsg"></p>
+  </form>
+  <div class="note">On a shared computer: if Chrome offers to save your password, click <b>Never</b>. Unless you tick the box above, you are signed out when you close this tab.</div>
+</section>
+<section id="setup" class="hidden">
+  <div id="migrate" class="note hidden"></div>
   <h2>Paste your word list</h2>
   <p class="muted">One word per line as <code>word|definition</code>. Add a third part to steer the picture search, like <code>ultimate|Ultimate means the best or greatest of its kind.|trophy</code>. Gamma-style lists (<code># word</code>, the definition, then <code>---</code>) work too.</p>
   <div class="setup-grid">
@@ -116,13 +136,53 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp
 const parser = new DOMParser();
 const strip = h => h ? (parser.parseFromString(String(h), 'text/html').body.textContent || '').replace(/\s+/g, ' ').trim() : '';
 
-let store = {decks: []};
-try { store = JSON.parse(localStorage.getItem(KEY)) || store; } catch (e) {}
-if (!Array.isArray(store.decks)) store.decks = [];
-function save() {
+// ---------- where lessons are kept ----------
+// With FIREBASE_CONFIG filled in, lessons live in the signed-in account (any computer).
+// Without it, they live in this browser only (localStorage), as before.
+const FIREBASE_CONFIG = null;
+const FB_URL = 'https://www.gstatic.com/firebasejs/13.5.0/';
+const CLOUD_ON = !!FIREBASE_CONFIG;
+const LAST_BACKUP_KEY = 'vocabCards.lastBackup';
+const MIGRATED_KEY = 'vocabCards.migratedTo';
+
+let localStore = {decks: []};
+try { localStore = JSON.parse(localStorage.getItem(KEY)) || localStore; } catch (e) {}
+if (!Array.isArray(localStore.decks)) localStore.decks = [];
+let store = CLOUD_ON ? {decks: []} : localStore;
+
+function save() { // browser-only mode: write everything to this browser
+  if (CLOUD_ON) return true;
   try { localStorage.setItem(KEY, JSON.stringify(store)); return true; }
   catch (e) { toast('Could not save: browser storage is full. Delete an old lesson.'); return false; }
 }
+
+let cloud = null; // {authM, fsM, auth, db, user}
+const pendingWrites = new Map();
+function putDeck(d) { // save one lesson (to the account, or to this browser)
+  if (!CLOUD_ON) { save(); return; }
+  if (!cloud || !cloud.user) return;
+  clearTimeout(pendingWrites.get(d.id));
+  pendingWrites.set(d.id, setTimeout(() => writeDeck(d), 700));
+}
+async function writeDeck(d) {
+  pendingWrites.delete(d.id);
+  if (!cloud || !cloud.user) return;
+  const data = JSON.parse(JSON.stringify({name: d.name, updated: d.updated || Date.now(), cards: d.cards}));
+  if (JSON.stringify(data).length > 900000) { toast('"' + d.name + '" has too many pasted pictures to save. Use the picture library (\u2039 \u203a) for some words.'); return; }
+  try { await cloud.fsM.setDoc(cloud.fsM.doc(cloud.db, 'users', cloud.user.uid, 'decks', d.id), data); }
+  catch (e) { toast('Could not save to your account. Check the internet; your changes will save on the next edit.'); }
+}
+async function flushWrites() {
+  const ids = Array.from(pendingWrites.keys());
+  await Promise.all(ids.map(id => { clearTimeout(pendingWrites.get(id)); const d = store.decks.find(x => x.id === id); return d ? writeDeck(d) : null; }));
+}
+async function removeDeck(d) {
+  if (!CLOUD_ON) { save(); return; }
+  clearTimeout(pendingWrites.get(d.id)); pendingWrites.delete(d.id);
+  try { await cloud.fsM.deleteDoc(cloud.fsM.doc(cloud.db, 'users', cloud.user.uid, 'decks', d.id)); }
+  catch (e) { toast('Could not delete from your account. Check the internet.'); }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushWrites(); });
 
 // a page shown inside another app's preview (an iframe) can't reach outside sites
 let inPreview = false;
@@ -307,12 +367,19 @@ function saveDeck() {
   if (!deck) return;
   deck.updated = Date.now();
   if (!store.decks.includes(deck)) store.decks.unshift(deck);
-  save();
+  putDeck(deck);
 }
 // ---------- backup file (to keep lessons safe or move them to another computer) ----------
+function lastBackup() {
+  let t = 0;
+  try { t = +localStorage.getItem(LAST_BACKUP_KEY) || 0; } catch (e) {}
+  return t || localStore.lastBackup || 0;
+}
 function renderBackupInfo() {
-  $('backupInfo').textContent = store.lastBackup
-    ? 'Last backup: ' + new Date(store.lastBackup).toLocaleDateString()
+  const t = lastBackup();
+  $('backupInfo').textContent = CLOUD_ON
+    ? 'Your lessons are saved to your account. A backup file is optional extra safety.' + (t ? ' Last backup: ' + new Date(t).toLocaleDateString() + '.' : '')
+    : t ? 'Last backup: ' + new Date(t).toLocaleDateString()
     : 'No backup yet. Save one now and then, and keep it somewhere safe (Google Drive, USB, or send it to yourself).';
 }
 function today() {
@@ -327,7 +394,8 @@ $('exportBtn').onclick = () => {
   a.download = 'Vocab Cards backup ' + today() + '.json';
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  store.lastBackup = Date.now(); save(); renderBackupInfo();
+  try { localStorage.setItem(LAST_BACKUP_KEY, String(Date.now())); } catch (err) {}
+  renderBackupInfo();
   toast('Backup saved to your Downloads folder.');
 };
 $('importFile').onchange = async e => {
@@ -336,31 +404,39 @@ $('importFile').onchange = async e => {
   try {
     const j = JSON.parse(await f.text());
     if (!j || j.app !== 'vocab-cards' || !Array.isArray(j.decks)) throw new Error('not a backup');
-    let added = 0, updated = 0;
-    for (const d of j.decks) {
-      if (!d || typeof d.id !== 'string' || typeof d.name !== 'string' || !Array.isArray(d.cards)) continue;
-      d.cards = d.cards.filter(c => c && typeof c.word === 'string').map(c => ({
-        word: c.word, def: String(c.def || ''), q: String(c.q || ''),
-        pic: c.pic && typeof c.pic.src === 'string' ? {src: c.pic.src, page: String(c.pic.page || ''), credit: String(c.pic.credit || ''), custom: !!c.pic.custom} : null
-      }));
-      const k = store.decks.findIndex(x => x.id === d.id);
-      if (k >= 0) { store.decks[k] = d; updated++; } else { store.decks.push(d); added++; }
-    }
-    store.decks.sort((a, b) => (b.updated || 0) - (a.updated || 0));
-    if (save()) toast('Backup loaded: ' + added + ' new lesson' + (added === 1 ? '' : 's') + ', ' + updated + ' updated.');
+    const r = addDecks(j.decks);
+    toast('Backup loaded: ' + r.added + ' new lesson' + (r.added === 1 ? '' : 's') + ', ' + r.updated + ' updated.');
     renderSaved();
   } catch (err) { toast('That file is not a Vocab Cards backup.'); }
 };
+// add lessons from a backup file or from this browser's old storage (checked, then saved)
+function addDecks(list) {
+  let added = 0, updated = 0;
+  for (const raw of list) {
+    if (!raw || typeof raw.id !== 'string' || typeof raw.name !== 'string' || !Array.isArray(raw.cards)) continue;
+    const d = {id: raw.id.replace(/[^\w-]/g, '').slice(0, 60) || ('d' + Date.now()), name: raw.name, updated: +raw.updated || Date.now(),
+      cards: raw.cards.filter(c => c && typeof c.word === 'string').map(c => ({
+        word: c.word, def: String(c.def || ''), q: String(c.q || ''),
+        pic: c.pic && typeof c.pic.src === 'string' ? {src: c.pic.src, page: String(c.pic.page || ''), credit: String(c.pic.credit || ''), custom: !!c.pic.custom} : null
+      }))};
+    const k = store.decks.findIndex(x => x.id === d.id);
+    if (k >= 0) { store.decks[k] = d; updated++; } else { store.decks.push(d); added++; }
+    if (CLOUD_ON) putDeck(d);
+  }
+  store.decks.sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  if (!CLOUD_ON) save();
+  return {added, updated};
+}
 function renderSaved() {
   renderBackupInfo();
   const ul = $('savedList');
-  if (!store.decks.length) { ul.innerHTML = '<li class="empty" style="border:0;padding:0">Lessons you make are kept here, in this browser.</li>'; return; }
+  if (!store.decks.length) { ul.innerHTML = '<li class="empty" style="border:0;padding:0">' + (CLOUD_ON ? 'Lessons you make are saved to your account.' : 'Lessons you make are kept here, in this browser.') + '</li>'; return; }
   ul.innerHTML = store.decks.map(d =>
     '<li><button class="open" data-id="' + esc(d.id) + '"><b>' + esc(d.name) + '</b><small>' + d.cards.length + ' words \u00b7 ' + esc(new Date(d.updated || Date.now()).toLocaleDateString()) + '</small></button>' +
     '<button class="del" data-id="' + esc(d.id) + '" aria-label="Delete ' + esc(d.name) + '">Delete</button></li>').join('');
 }
 function showSetup(fromDeck) {
-  $('grid').classList.add('hidden'); $('setup').classList.remove('hidden');
+  $('auth').classList.add('hidden'); $('grid').classList.add('hidden'); $('setup').classList.remove('hidden');
   if (fromDeck) { editId = fromDeck.id; $('deckName').value = fromDeck.name; $('list').value = toText(fromDeck); $('makeBtn').textContent = 'Update cards'; $('newBtn').classList.remove('hidden'); }
   else { editId = null; $('makeBtn').textContent = 'Make cards'; $('newBtn').classList.add('hidden'); }
   renderSaved();
@@ -384,7 +460,7 @@ $('makeBtn').onclick = () => {
   let d;
   if (old) { old.name = name; old.cards = cards; old.updated = Date.now(); d = old; }
   else { d = {id: 'd' + Date.now(), name, cards, updated: Date.now()}; store.decks.unshift(d); }
-  save(); openDeck(d);
+  putDeck(d); openDeck(d);
 };
 $('newBtn').onclick = () => { $('deckName').value = ''; $('list').value = ''; showSetup(null); $('list').focus(); };
 $('sampleBtn').onclick = () => {
@@ -400,7 +476,7 @@ $('savedList').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   const d = store.decks.find(x => x.id === b.dataset.id); if (!d) return;
   if (b.classList.contains('del')) {
-    if (confirm('Delete "' + d.name + '"?')) { store.decks = store.decks.filter(x => x !== d); save(); if (editId === d.id) showSetup(null); else renderSaved(); }
+    if (confirm('Delete "' + d.name + '"?')) { store.decks = store.decks.filter(x => x !== d); removeDeck(d); if (editId === d.id) showSetup(null); else renderSaved(); }
   } else openDeck(d);
 };
 $('toSetup').onclick = () => showSetup(deck);
@@ -544,7 +620,113 @@ document.addEventListener('keydown', e => {
   else if (k === 'Escape' && !document.fullscreenElement) exitPresent();
 });
 
-showSetup(null);
+// ---------- sign in (only when FIREBASE_CONFIG is filled in) ----------
+const AUTH_ERR = {
+  'auth/invalid-credential': 'Wrong email or password.',
+  'auth/wrong-password': 'Wrong email or password.',
+  'auth/user-not-found': 'No account with that email yet. Click Create account.',
+  'auth/email-already-in-use': 'That email already has an account. Click Sign in instead.',
+  'auth/weak-password': 'The password needs at least 6 characters.',
+  'auth/invalid-email': 'That email address looks wrong.',
+  'auth/missing-password': 'Type your password.',
+  'auth/too-many-requests': 'Too many tries. Wait a few minutes and try again.',
+  'auth/network-request-failed': 'No internet connection. Check the Wi-Fi and try again.',
+  'auth/operation-not-allowed': 'Email sign-in is not switched on in Firebase yet.',
+  'auth/unauthorized-domain': 'This website address is not allowed in Firebase yet.'
+};
+function authMsg(text) { $('authMsg').textContent = text; }
+function authError(e) { authMsg(AUTH_ERR[e && e.code] || ('Something went wrong (' + ((e && e.code) || e) + ').')); }
+function showAuth(text) {
+  if (presenting) exitPresent();
+  deck = null;
+  $('setup').classList.add('hidden'); $('grid').classList.add('hidden'); $('auth').classList.remove('hidden');
+  $('who').classList.add('hidden'); $('signOutBtn').classList.add('hidden');
+  authMsg(text || '');
+}
+async function doAuth(kind) {
+  if (!cloud) { authMsg('The sign-in system did not load. Check the internet and reload the page.'); return; }
+  const email = $('authEmail').value.trim(), pass = $('authPass').value;
+  if (!email) { authError({code: 'auth/invalid-email'}); return; }
+  if (!pass) { authError({code: 'auth/missing-password'}); return; }
+  const A = cloud.authM;
+  authMsg(kind === 'up' ? 'Creating your account\u2026' : 'Signing in\u2026');
+  try {
+    await A.setPersistence(cloud.auth, $('keepSigned').checked ? A.browserLocalPersistence : A.browserSessionPersistence);
+    if (kind === 'up') await A.createUserWithEmailAndPassword(cloud.auth, email, pass);
+    else await A.signInWithEmailAndPassword(cloud.auth, email, pass);
+    $('authPass').value = '';
+  } catch (e) { authError(e); }
+}
+$('authForm').addEventListener('submit', e => { e.preventDefault(); doAuth('in'); });
+$('signUpBtn').onclick = () => doAuth('up');
+$('resetBtn').onclick = async () => {
+  if (!cloud) return;
+  const email = $('authEmail').value.trim();
+  if (!email) { authMsg('Type your email first, then click Forgot password.'); return; }
+  try { await cloud.authM.sendPasswordResetEmail(cloud.auth, email); authMsg('If that email has an account, a reset link is on its way. Check your inbox and spam folder.'); }
+  catch (e) { authError(e); }
+};
+$('signOutBtn').onclick = async () => {
+  await flushWrites();
+  try { await cloud.authM.signOut(cloud.auth); } catch (e) { toast('Could not sign out. Close the browser to be safe.'); }
+};
+async function onUser(user) {
+  cloud.user = user;
+  if (!user) {
+    // wipe everything from the screen, so the next person on a shared computer sees nothing
+    store.decks = []; cand = []; editId = null;
+    $('savedList').innerHTML = ''; $('cards').innerHTML = ''; $('list').value = ''; $('deckName').value = '';
+    $('gridTitle').textContent = ''; $('migrate').classList.add('hidden');
+    showAuth(''); return;
+  }
+  $('who').textContent = user.email || 'Signed in';
+  $('who').classList.remove('hidden'); $('signOutBtn').classList.remove('hidden');
+  $('auth').classList.add('hidden');
+  try {
+    const snap = await cloud.fsM.getDocs(cloud.fsM.collection(cloud.db, 'users', user.uid, 'decks'));
+    const list = [];
+    snap.forEach(s => { const d = s.data(); if (d && Array.isArray(d.cards)) { d.id = s.id; list.push(d); } });
+    list.sort((a, b) => (b.updated || 0) - (a.updated || 0));
+    store.decks = list;
+  } catch (e) {
+    store.decks = [];
+    toast('Could not load your lessons. Check the internet and reload the page.');
+  }
+  showSetup(null);
+  offerMigration(user);
+}
+// lessons saved in this browser before accounts existed: offer to copy them into the account
+function offerMigration(user) {
+  const box = $('migrate');
+  let done = '';
+  try { done = localStorage.getItem(MIGRATED_KEY) || ''; } catch (e) {}
+  const waiting = localStore.decks.filter(d => !store.decks.some(x => x.id === d.id));
+  if (!waiting.length || done.split(',').includes(user.uid)) { box.classList.add('hidden'); return; }
+  box.innerHTML = 'This computer has <b>' + waiting.length + '</b> lesson' + (waiting.length === 1 ? '' : 's') + ' saved only here. <button id="migrateYes" class="primary" style="margin-left:8px">Add to my account</button> <button id="migrateNo">Not now</button>';
+  box.classList.remove('hidden');
+  $('migrateYes').onclick = () => {
+    const r = addDecks(waiting);
+    try { localStorage.setItem(MIGRATED_KEY, (done ? done + ',' : '') + user.uid); } catch (e) {}
+    box.classList.add('hidden'); renderSaved();
+    toast(r.added + ' lesson' + (r.added === 1 ? '' : 's') + ' added to your account.');
+  };
+  $('migrateNo').onclick = () => box.classList.add('hidden');
+}
+async function initCloud() {
+  showAuth('Loading\u2026');
+  try {
+    const [appM, authM, fsM] = await Promise.all([
+      import(FB_URL + 'firebase-app.js'), import(FB_URL + 'firebase-auth.js'), import(FB_URL + 'firebase-firestore.js')
+    ]);
+    const app = appM.initializeApp(FIREBASE_CONFIG);
+    cloud = {authM, fsM, auth: authM.getAuth(app), db: fsM.getFirestore(app), user: null};
+    authM.onAuthStateChanged(cloud.auth, user => { onUser(user); });
+  } catch (e) {
+    showAuth('The sign-in system did not load. Check the internet and reload the page.');
+  }
+}
+
+if (CLOUD_ON) initCloud(); else showSetup(null);
 }
 </script>
 </body>
