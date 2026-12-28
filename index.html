@@ -139,8 +139,15 @@ const strip = h => h ? (parser.parseFromString(String(h), 'text/html').body.text
 // ---------- where lessons are kept ----------
 // With FIREBASE_CONFIG filled in, lessons live in the signed-in account (any computer).
 // Without it, they live in this browser only (localStorage), as before.
-const FIREBASE_CONFIG = null;
-const FB_URL = 'https://www.gstatic.com/firebasejs/13.5.0/';
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyAFhi76mwBevUG8gYmCEoMki4zYQNKPDc0",
+  authDomain: "vocab-cards-bfd4d.firebaseapp.com",
+  projectId: "vocab-cards-bfd4d",
+  storageBucket: "vocab-cards-bfd4d.firebasestorage.app",
+  messagingSenderId: "666243028478",
+  appId: "1:666243028478:web:17469af2bc643746599caf"
+}; // these values are public by design; the lock is the Firestore rule (only the owner's account can read/write its lessons)
+const FB_URL = 'https://www.gstatic.com/firebasejs/13.5.1/';
 const CLOUD_ON = !!FIREBASE_CONFIG;
 const LAST_BACKUP_KEY = 'vocabCards.lastBackup';
 const MIGRATED_KEY = 'vocabCards.migratedTo';
