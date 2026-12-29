@@ -118,7 +118,7 @@ header button{min-height:38px;padding:6px 14px;background:rgba(255,255,255,.14);
 </section>
 <section id="grid" class="hidden">
   <div class="row"><button id="toSetup">&larr; Lists</button><h2 id="gridTitle" style="margin:0 8px"></h2><span class="sp"></span><button id="addWordBtn">+ Add word</button><button class="primary" id="presentBtn">&#9654; Present</button></div>
-  <div class="note"><b>Check every picture before class.</b> Pictures come from Wikimedia Commons, which has no safe-search. Use &lsaquo; &rsaquo; to see other pictures, change the search words, or click a card and press <b>Ctrl+V</b> to paste a picture you copied (for example from Google Images).</div>
+  <div class="note"><b>Check every card before class.</b> Cards start as GIFs from GIPHY (G-rated, but full of memes); the <b>Photo</b> button switches a card to photos from Wikimedia Commons, which has no safe-search. Use &lsaquo; &rsaquo; to see other options, change the search words, or click a card and press <b>Ctrl+V</b> to paste a picture you copied (for example from Google Images).</div>
   <div id="cards" class="cards"></div>
 </section>
 </main>
@@ -357,7 +357,7 @@ async function loadGifs(i, fresh) {
   const st = cand[i] || (cand[i] = {list: [], idx: 0, q: '', err: '', loading: null});
   if (!fresh && st.gifs && st.gifQ === q) return st.gifs;
   st.gifLoading = true; renderCard(i); if (presenting && pi === i) renderPresent();
-  try { st.gifs = await giphy(q); st.gifQ = q; st.gifIdx = 0; }
+  try { st.gifs = await enqueue(() => giphy(q)); st.gifQ = q; st.gifIdx = 0; }
   catch (e) {
     st.gifs = null;
     toast(e.message === 'limit' ? 'The GIF limit for this hour is used up. Try again later, or use photos.' : 'Could not reach GIPHY. Check the internet.');
@@ -366,6 +366,16 @@ async function loadGifs(i, fresh) {
   return st.gifs;
 }
 function showCard(i) { renderCard(i); if (presenting && pi === i) renderPresent(); }
+// new cards start as GIFs; a card falls back to a photo if GIPHY has nothing (or the hourly limit is used up)
+const GIF_FIRST = true;
+async function firstPic(i) {
+  if (!GIF_FIRST) { loadCands(i); return; }
+  const d = deck, c = deck.cards[i];
+  const gifs = await loadGifs(i);
+  if (deck !== d || c.pic) return;
+  if (gifs && gifs.length) { cand[i].gifIdx = 0; c.pic = gifs[0]; saveDeck(); showCard(i); }
+  else loadCands(i);
+}
 async function toggleGif(i) {
   const c = deck.cards[i];
   if (c.pic && c.pic.gif) { // back to the photo this card had before
@@ -526,7 +536,7 @@ function openDeck(d) {
   $('setup').classList.add('hidden'); $('grid').classList.remove('hidden');
   $('gridTitle').textContent = d.name;
   renderCards();
-  d.cards.forEach((c, i) => { if (!c.pic) loadCands(i); });
+  d.cards.forEach((c, i) => { if (!c.pic) firstPic(i); });
 }
 $('makeBtn').onclick = () => {
   const cards = parse($('list').value);
@@ -727,7 +737,7 @@ $('addForm').addEventListener('submit', e => {
   closeAdd();
   saveDeck();
   renderCards();
-  if (!c.pic) loadCands(at); // starts the search first, so the screen says "Finding a picture..." while it waits
+  if (!c.pic) firstPic(at); // starts the search first, so the screen says "Finding GIFs..." while it waits
   if (presenting) { pi = at; renderPresent(); } else select(at);
 });
 $('pExit').onclick = exitPresent;
