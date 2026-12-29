@@ -135,7 +135,7 @@ header button{min-height:38px;padding:6px 14px;background:rgba(255,255,255,.14);
     <h3 id="addTitle">Add a word</h3>
     <input type="text" id="addWord" placeholder="Word, e.g. visualize" autocomplete="off" aria-label="Word">
     <input type="text" id="addDef" placeholder="Definition (optional)" autocomplete="off" aria-label="Definition">
-    <input type="text" id="addQ" placeholder="Picture search words (optional)" autocomplete="off" aria-label="Picture search words">
+    <input type="text" id="addQ" placeholder="Picture search words (optional), e.g. daydreaming" autocomplete="off" aria-label="Picture search words">
     <div class="row"><button class="primary" type="submit">Add</button><button type="button" id="addCancel">Cancel</button></div>
   </form>
 </div>
@@ -660,8 +660,8 @@ $('addForm').addEventListener('submit', e => {
   closeAdd();
   saveDeck();
   renderCards();
+  if (!c.pic) loadCands(at); // starts the search first, so the screen says "Finding a picture..." while it waits
   if (presenting) { pi = at; renderPresent(); } else select(at);
-  if (!c.pic) loadCands(at);
 });
 $('pExit').onclick = exitPresent;
 $('pPrev').onclick = () => go(-1);
