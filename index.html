@@ -126,7 +126,7 @@ header button{min-height:38px;padding:6px 14px;background:rgba(255,255,255,.14);
   <div class="stage"><div class="ppic" id="pPic"></div><div class="ptext"><h1 id="pWord"></h1><p id="pDef"></p></div></div>
   <div class="pbar">
     <button id="pExit">&#10005; Exit</button><button id="pPrev">&larr; Back</button><span class="count" id="pCount"></span><button id="pNext" class="primary">Next &rarr;</button>
-    <button id="pDefBtn">Hide definition (D)</button><button id="pWordBtn">Hide word (W)</button><button id="pPicBtn">Other picture (N)</button><button id="pFull">Fullscreen (F)</button><button id="pAddBtn">+ Add word (A)</button>
+    <button id="pDefBtn">Hide definition (D)</button><button id="pWordBtn">Hide word (W)</button><button id="pPicBtn">Other picture (N)</button><button id="pFull">Fullscreen (F)</button><button id="pGifBtn">GIF (G)</button><button id="pAddBtn">+ Add word (A)</button>
     <span class="pcredit" id="pCredit"></span>
   </div>
 </section>
@@ -337,8 +337,61 @@ function loadCands(i, replace) {
   renderCard(i);
   return st.loading;
 }
+// ---------- GIFs from GIPHY (free key: 100 searches an hour; G rating only) ----------
+const GIPHY_KEY = 'AoNqeULz97v4mXG7Q6WvoazS0glrxtS9';
+async function giphy(q) {
+  const p = new URLSearchParams({api_key: GIPHY_KEY, q, limit: '25', rating: 'g', lang: 'en'});
+  const r = await fetch('https://api.giphy.com/v1/gifs/search?' + p);
+  if (r.status === 429) throw new Error('limit');
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json();
+  return (j.data || []).map(g => {
+    const im = g.images || {};
+    const pick = im.downsized || im.fixed_height || im.original || {};
+    return pick.url ? {src: pick.url, page: g.url || '', credit: 'Powered by GIPHY', gif: true} : null;
+  }).filter(Boolean);
+}
+async function loadGifs(i, fresh) {
+  const c = deck.cards[i];
+  const q = (c.q || c.word).trim();
+  const st = cand[i] || (cand[i] = {list: [], idx: 0, q: '', err: '', loading: null});
+  if (!fresh && st.gifs && st.gifQ === q) return st.gifs;
+  st.gifLoading = true; renderCard(i); if (presenting && pi === i) renderPresent();
+  try { st.gifs = await giphy(q); st.gifQ = q; st.gifIdx = 0; }
+  catch (e) {
+    st.gifs = null;
+    toast(e.message === 'limit' ? 'The GIF limit for this hour is used up. Try again later, or use photos.' : 'Could not reach GIPHY. Check the internet.');
+  }
+  st.gifLoading = false;
+  return st.gifs;
+}
+function showCard(i) { renderCard(i); if (presenting && pi === i) renderPresent(); }
+async function toggleGif(i) {
+  const c = deck.cards[i];
+  if (c.pic && c.pic.gif) { // back to the photo this card had before
+    c.pic = c.photo || null; delete c.photo;
+    saveDeck(); showCard(i);
+    if (!c.pic) loadCands(i);
+    return;
+  }
+  const gifs = await loadGifs(i);
+  if (!gifs) { showCard(i); return; }
+  if (!gifs.length) { toast('No GIFs found for "' + (c.q || c.word) + '". Try other search words.'); showCard(i); return; }
+  if (c.pic && !c.pic.gif) c.photo = c.pic;
+  cand[i].gifIdx = 0; c.pic = gifs[0];
+  saveDeck(); showCard(i);
+}
 async function step(i, d) {
   const c = deck.cards[i];
+  if (c.pic && c.pic.gif) { // browsing GIFs
+    const gifs = await loadGifs(i);
+    if (!gifs || !gifs.length) return;
+    let k = gifs.findIndex(x => x.src === c.pic.src);
+    k = k < 0 ? 0 : (k + d + gifs.length) % gifs.length;
+    cand[i].gifIdx = k; c.pic = gifs[k];
+    saveDeck(); showCard(i);
+    return;
+  }
   if (!cand[i] || !cand[i].list.length) await loadCands(i);
   const st = cand[i];
   if (!st || !st.list.length) { toast('No pictures found. Try other search words.'); return; }
@@ -371,8 +424,15 @@ function shrink(file) {
 }
 async function useFile(i, f) {
   if (!f || !/^image\//.test(f.type)) { toast('That is not a picture file.'); return; }
-  try { setPic(i, {src: await shrink(f), custom: true, credit: 'Your picture'}); }
-  catch (e) { toast('Could not read that picture.'); }
+  try {
+    if (f.type === 'image/gif' && f.size <= 700000) { // small GIFs stay animated
+      const src = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(f); });
+      setPic(i, {src, custom: true, credit: 'Your picture'});
+      return;
+    }
+    setPic(i, {src: await shrink(f), custom: true, credit: 'Your picture'});
+    if (f.type === 'image/gif') toast('That GIF is too big to keep moving, so it was saved as a still picture. Tip: on GIPHY use "Copy image address", then Ctrl+V.');
+  } catch (e) { toast('Could not read that picture.'); }
 }
 
 // ---------- decks ----------
@@ -428,6 +488,7 @@ $('importFile').onchange = async e => {
     renderSaved();
   } catch (err) { toast('That file is not a Vocab Cards backup.'); }
 };
+function cleanPic(p) { return p && typeof p.src === 'string' ? {src: p.src, page: String(p.page || ''), credit: String(p.credit || ''), custom: !!p.custom, gif: !!p.gif} : null; }
 // add lessons from a backup file or from this browser's old storage (checked, then saved)
 function addDecks(list) {
   let added = 0, updated = 0;
@@ -436,7 +497,7 @@ function addDecks(list) {
     const d = {id: raw.id.replace(/[^\w-]/g, '').slice(0, 60) || ('d' + Date.now()), name: raw.name, updated: +raw.updated || Date.now(),
       cards: raw.cards.filter(c => c && typeof c.word === 'string').map(c => ({
         word: c.word, def: String(c.def || ''), q: String(c.q || ''),
-        pic: c.pic && typeof c.pic.src === 'string' ? {src: c.pic.src, page: String(c.pic.page || ''), credit: String(c.pic.credit || ''), custom: !!c.pic.custom} : null
+        pic: cleanPic(c.pic), photo: cleanPic(c.photo) || undefined
       }))};
     const k = store.decks.findIndex(x => x.id === d.id);
     if (k >= 0) { store.decks[k] = d; updated++; } else { store.decks.push(d); added++; }
@@ -505,16 +566,17 @@ function cardHTML(c, i) {
   const st = cand[i] || {};
   const pic = c.pic;
   let msg = '';
-  if (st.loading) msg = 'Searching\u2026';
+  if (st.gifLoading) msg = 'Finding GIFs\u2026';
+  else if (st.loading) msg = 'Searching\u2026';
   else if (st.err) msg = st.err;
   else if (!pic) msg = 'No picture yet. Try other search words, or paste one.';
-  const count = pic && pic.custom ? 'your picture' : (st.list && st.list.length ? (st.idx + 1) + ' / ' + st.list.length : '');
+  const count = pic && pic.custom ? 'your picture' : pic && pic.gif ? 'GIF ' + (st.gifs && st.gifs.length ? (st.gifIdx + 1) + ' / ' + st.gifs.length : '') : (st.list && st.list.length ? (st.idx + 1) + ' / ' + st.list.length : '');
   const credit = pic && pic.credit ? (/^https:\/\//.test(pic.page || '') ? '<a href="' + esc(pic.page) + '" target="_blank" rel="noopener">' + esc(pic.credit) + '</a>' : esc(pic.credit)) : '';
   return '<article class="card' + (i === sel ? ' sel' : '') + '" data-i="' + i + '">' +
     '<div class="pic">' + (pic ? '<img alt="" src="' + esc(pic.src) + '">' : '') + (msg ? '<span class="msg">' + esc(msg) + '</span>' : '') + '</div>' +
     '<div class="pnav"><button data-a="prev" aria-label="Previous picture">&lsaquo;</button><span class="count">' + esc(count) + '</span><button data-a="next" aria-label="Next picture">&rsaquo;</button></div>' +
     '<h3>' + esc(c.word) + '</h3><p>' + esc(c.def) + '</p>' +
-    '<div class="tools"><input class="q" type="text" value="' + esc(c.q || c.word) + '" aria-label="Picture search words"><button data-a="search">Search</button><button data-a="google">Google</button><label>Upload<input type="file" accept="image/*" data-a="file"></label></div>' +
+    '<div class="tools"><input class="q" type="text" value="' + esc(c.q || c.word) + '" aria-label="Picture search words"><button data-a="search">Search</button><button data-a="gif">' + (pic && pic.gif ? 'Photo' : 'GIF') + '</button><button data-a="google">Google</button><label>Upload<input type="file" accept="image/*" data-a="file"></label></div>' +
     '<div class="credit">' + credit + '</div></article>';
 }
 function renderCards() { $('cards').innerHTML = deck.cards.map(cardHTML).join(''); }
@@ -524,7 +586,7 @@ function renderCard(i) {
   const t = document.createElement('template');
   t.innerHTML = cardHTML(deck.cards[i], i);
   const n = t.content.firstElementChild;
-  for (const s of ['.pic', '.pnav .count', '.credit']) el.querySelector(s).replaceWith(n.querySelector(s));
+  for (const s of ['.pic', '.pnav .count', '.credit', '[data-a="gif"]']) el.querySelector(s).replaceWith(n.querySelector(s));
 }
 function select(i) {
   sel = i;
@@ -535,7 +597,10 @@ function doSearch(i) {
   const v = el.value.trim();
   const c = deck.cards[i];
   c.q = v && v.toLowerCase() !== c.word.toLowerCase() ? v : '';
-  saveDeck(); loadCands(i, true);
+  saveDeck();
+  if (c.pic && c.pic.gif) { // new words while showing GIFs: search GIFs again
+    loadGifs(i, true).then(g => { if (g && g.length) { c.pic = g[0]; cand[i].gifIdx = 0; saveDeck(); } showCard(i); });
+  } else loadCands(i, true);
 }
 $('cards').addEventListener('click', e => {
   const card = e.target.closest('.card'); if (!card) return;
@@ -545,6 +610,7 @@ $('cards').addEventListener('click', e => {
   if (a === 'prev') step(i, -1);
   else if (a === 'next') step(i, 1);
   else if (a === 'search') doSearch(i);
+  else if (a === 'gif') toggleGif(i);
   else if (a === 'google') {
     window.open('https://www.google.com/search?udm=2&q=' + encodeURIComponent(deck.cards[i].word), '_blank', 'noopener');
     toast('In Google, right-click a picture \u2192 Copy image. Come back here and press Ctrl+V.');
@@ -596,7 +662,8 @@ window.addEventListener('resize', () => { if (presenting) fitWord(); });
 document.fonts && document.fonts.ready.then(() => { if (presenting) fitWord(); });
 function renderPresent() {
   const c = deck.cards[pi], pic = c.pic, st = cand[pi];
-  $('pPic').innerHTML = pic ? '<img alt="" src="' + esc(pic.src) + '">' : '<div class="none">' + (st && st.loading ? 'Finding a picture\u2026' : 'No picture') + '</div>';
+  $('pPic').innerHTML = st && st.gifLoading ? '<div class="none">Finding GIFs\u2026</div>' : pic ? '<img alt="" src="' + esc(pic.src) + '">' : '<div class="none">' + (st && st.loading ? 'Finding a picture\u2026' : 'No picture') + '</div>';
+  $('pGifBtn').textContent = pic && pic.gif ? 'Photo (G)' : 'GIF (G)';
   $('pWord').textContent = c.word;
   fitWord();
   $('pDef').textContent = c.def;
@@ -607,7 +674,7 @@ function renderPresent() {
   $('pNext').textContent = pi === deck.cards.length - 1 ? 'Finish' : 'Next \u2192';
   $('pDefBtn').textContent = (hideDef ? 'Show' : 'Hide') + ' definition (D)';
   $('pWordBtn').textContent = (hideWord ? 'Show' : 'Hide') + ' word (W)';
-  $('pCredit').textContent = pic && !pic.custom && pic.credit ? 'Photo: ' + pic.credit : '';
+  $('pCredit').textContent = pic && !pic.custom && pic.credit ? (pic.gif ? pic.credit : 'Photo: ' + pic.credit) : '';
 }
 function startPresent() {
   if (!deck || !deck.cards.length) return;
@@ -669,6 +736,7 @@ $('pNext').onclick = () => go(1);
 $('pDefBtn').onclick = () => { hideDef = !hideDef; renderPresent(); };
 $('pWordBtn').onclick = () => { hideWord = !hideWord; renderPresent(); };
 $('pPicBtn').onclick = () => step(pi, 1);
+$('pGifBtn').onclick = () => toggleGif(pi);
 $('pFull').onclick = toggleFull;
 document.addEventListener('keydown', e => {
   if (!$('addDlg').classList.contains('hidden')) { if (e.key === 'Escape') closeAdd(); return; }
@@ -680,6 +748,7 @@ document.addEventListener('keydown', e => {
   else if (k === 'd' || k === 'D') { hideDef = !hideDef; renderPresent(); }
   else if (k === 'w' || k === 'W') { hideWord = !hideWord; renderPresent(); }
   else if (k === 'n' || k === 'N') step(pi, 1);
+  else if (k === 'g' || k === 'G') toggleGif(pi);
   else if (k === 'f' || k === 'F') toggleFull();
   else if (k === 'Escape' && !document.fullscreenElement) exitPresent();
 });
