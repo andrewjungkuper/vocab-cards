@@ -701,6 +701,7 @@ async function onUser(user) {
   }
   showSetup(null);
   offerMigration(user);
+  applyAddLink();
 }
 // lessons saved in this browser before accounts existed: offer to copy them into the account
 function offerMigration(user) {
@@ -733,7 +734,30 @@ async function initCloud() {
   }
 }
 
-if (CLOUD_ON) initCloud(); else showSetup(null);
+// ---------- one-click import: a link ending in #add=<lesson name, new line, word list> ----------
+let pendingAdd = null;
+function readAddLink() {
+  const m = location.hash.match(/^#add=(.+)$/);
+  if (!m) return;
+  try {
+    const t = decodeURIComponent(m[1]).replace(/\r/g, '');
+    const nl = t.indexOf('\n');
+    pendingAdd = nl > 0 ? {name: t.slice(0, nl).trim(), list: t.slice(nl + 1).trim()} : {name: '', list: t.trim()};
+  } catch (e) { toast('That link is damaged. Ask Claude for the word list again.'); }
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+}
+function applyAddLink() {
+  if (!pendingAdd) return;
+  showSetup(null);
+  $('deckName').value = pendingAdd.name;
+  $('list').value = pendingAdd.list;
+  pendingAdd = null;
+  toast('Your word list is ready. Check it, then click Make cards.');
+}
+window.addEventListener('hashchange', () => { readAddLink(); if (!CLOUD_ON || (cloud && cloud.user)) applyAddLink(); });
+
+readAddLink();
+if (CLOUD_ON) initCloud(); else { showSetup(null); applyAddLink(); }
 }
 </script>
 </body>
